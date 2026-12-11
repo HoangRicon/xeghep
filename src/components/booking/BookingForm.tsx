@@ -645,7 +645,7 @@ export function BookingForm({
                       if (phoneError) setPhoneError("");
                       if (error) setError("");
                     }}
-                    placeholder="Ví dụ: 0962298293"
+                    placeholder="Ví dụ: 0989999999"
                     aria-label="Số điện thoại của bạn"
                     required
                     className={`w-full h-11 sm:h-12 text-slate-900 font-medium text-xs sm:text-sm px-3 sm:px-4 rounded-xl border border-slate-300 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-red-500 shadow-sm transition-all ${
