@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { SeoPreview } from '@/admin/components/common/SeoPreview';
 import { RichTextEditor } from '@/admin/components/common/RichTextEditor';
+import { constructMetadata } from '@/lib/seo';
 
 // Mock MediaPickerModal trong RichTextEditor để test tương tác
 vi.mock('@/admin/components/common/MediaPickerModal', () => ({
@@ -131,6 +132,37 @@ describe('Editor & SEO Utilities (Task T111)', () => {
 
       expect(screen.getByTestId('social-og-preview')).toBeDefined();
       expect(screen.getByText('XEGHEPLIENTINH.VN')).toBeDefined();
+    });
+  });
+
+  describe('constructMetadata appendBrand', () => {
+    it('mặc định (appendBrand = true) để layout template nối hậu tố thương hiệu', () => {
+      const meta = constructMetadata({
+        title: 'Bài viết mẫu',
+        description: 'Mô tả',
+        path: '/tin-tuc/bai-viet-mau',
+      });
+
+      expect(meta.title).toBe('Bài viết mẫu');
+      expect(meta.openGraph?.title).toBe('Bài viết mẫu | Xe Ghép Liên Tỉnh');
+      expect(meta.twitter && typeof meta.twitter === 'object' ? meta.twitter.title : undefined).toBe(
+        'Bài viết mẫu | Xe Ghép Liên Tỉnh'
+      );
+    });
+
+    it('tắt appendBrand thì title.absolute và OG/Twitter không còn hậu tố thương hiệu', () => {
+      const meta = constructMetadata({
+        title: 'Bài viết mẫu',
+        description: 'Mô tả',
+        path: '/tin-tuc/bai-viet-mau',
+        appendBrand: false,
+      });
+
+      expect(meta.title).toEqual({ absolute: 'Bài viết mẫu' });
+      expect(meta.openGraph?.title).toBe('Bài viết mẫu');
+      expect(meta.twitter && typeof meta.twitter === 'object' ? meta.twitter.title : undefined).toBe(
+        'Bài viết mẫu'
+      );
     });
   });
 

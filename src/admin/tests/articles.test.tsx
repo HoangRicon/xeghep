@@ -308,6 +308,50 @@ describe('Articles Module (Task T112)', () => {
       expect(screen.getByText(/Cảnh báo chuyển hướng 301/i)).toBeDefined();
     });
 
+    it('có nút bật/tắt hậu tố thương hiệu trong tab SEO và lưu seo.appendBrand = false khi tắt', async () => {
+      const publishedArticle = mockArticles[0];
+
+      vi.mocked(apiClient.get).mockResolvedValueOnce({
+        data: { doc: publishedArticle },
+      });
+      vi.mocked(apiClient.patch).mockResolvedValueOnce({
+        data: { doc: { ...publishedArticle } },
+      });
+
+      render(
+        <MemoryRouter initialEntries={['/articles/1']}>
+          <Routes>
+            <Route path="/articles/:id" element={<ArticleForm />} />
+            <Route path="/articles" element={<div>Danh sách bài viết</div>} />
+          </Routes>
+        </MemoryRouter>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByDisplayValue(publishedArticle.title)).toBeDefined();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /^SEO$/ }));
+
+      const appendBrandCheckbox = screen.getByTestId('article-append-brand') as HTMLInputElement;
+      expect(appendBrandCheckbox).toBeDefined();
+      expect(appendBrandCheckbox.checked).toBe(true);
+
+      fireEvent.click(appendBrandCheckbox);
+      expect(appendBrandCheckbox.checked).toBe(false);
+
+      fireEvent.click(screen.getByTestId('publish-btn'));
+
+      await waitFor(() => {
+        expect(apiClient.patch).toHaveBeenCalledWith(
+          '/articles/1',
+          expect.objectContaining({
+            seo: expect.objectContaining({ appendBrand: false }),
+          })
+        );
+      });
+    });
+
     it('lưu thành công bài viết với status=published qua POST /articles', async () => {
       vi.mocked(apiClient.post).mockResolvedValueOnce({
         data: { doc: { id: 10, title: 'Bài viết test' } },

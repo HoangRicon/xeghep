@@ -810,6 +810,26 @@ export function ArticleForm() {
               />
             </div>
 
+            {/* Checkbox Append Brand */}
+            <div className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                id="article-append-brand"
+                data-testid="article-append-brand"
+                checked={form.seo.appendBrand}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    seo: { ...prev.seo, appendBrand: e.target.checked },
+                  }))
+                }
+                className="w-4 h-4 rounded border-slate-300 bg-white text-blue-600 focus:ring-blue-500 cursor-pointer"
+              />
+              <label htmlFor="article-append-brand" className="text-xs text-slate-700 cursor-pointer">
+                Tự động thêm hậu tố thương hiệu <span className="font-semibold text-slate-900">" | Xe Ghép Liên Tỉnh"</span> vào cuối tiêu đề SEO.
+              </label>
+            </div>
+
             {/* Meta Description */}
             <div>
               <Textarea

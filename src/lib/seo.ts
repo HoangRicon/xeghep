@@ -40,6 +40,7 @@ export interface PageMetadataInput {
   image?: string;
   noindex?: boolean;
   siteDomain?: string;
+  appendBrand?: boolean;
 }
 
 /**
@@ -57,15 +58,18 @@ export function constructMetadata({
   image = DEFAULT_OG_IMAGE,
   noindex = false,
   siteDomain,
+  appendBrand = true,
 }: PageMetadataInput): Metadata {
   const canonicalUrl = siteDomain ? `${normalizeSiteDomain(siteDomain)}${path}` : path;
   const cleanTitle = title.endsWith(` | ${BRAND_NAME}`)
     ? title.slice(0, -(BRAND_NAME.length + 3))
     : title;
-  const fullTitle = `${cleanTitle} | ${BRAND_NAME}`;
+  const fullTitle = appendBrand ? `${cleanTitle} | ${BRAND_NAME}` : cleanTitle;
 
   const metadata: Metadata = {
-    title: cleanTitle,
+    // appendBrand = true: layout template "%s | brandName" tự nối hậu tố.
+    // appendBrand = false: dùng title.absolute để bỏ hẳn hậu tố thương hiệu.
+    title: appendBrand ? cleanTitle : { absolute: cleanTitle },
     description,
     alternates: {
       canonical: canonicalUrl,
