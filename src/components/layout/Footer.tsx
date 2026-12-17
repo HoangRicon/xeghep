@@ -3,7 +3,7 @@ import Image from "next/image";
 import { Phone, Mail, Globe, Car, ArrowRight } from "lucide-react";
 import { COMPANY_INFO } from "@/data/company-info";
 import { splitBrandName, toMediaSrc } from "@/lib/brand";
-import type { CompanyInfoData } from "@/lib/api";
+import type { CompanyInfoData, RouteItem } from "@/lib/api";
 
 function FacebookIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
@@ -15,8 +15,10 @@ function FacebookIcon(props: React.SVGProps<SVGSVGElement>) {
 
 export function Footer({
   companyInfo = COMPANY_INFO,
+  routes,
 }: {
   companyInfo?: CompanyInfoData;
+  routes: RouteItem[];
 }) {
   const info = companyInfo ?? COMPANY_INFO;
   const [brandLead, brandAccent] = splitBrandName(info.brandName);
@@ -126,33 +128,17 @@ export function Footer({
             </h3>
 
             <ul className="space-y-2.5 text-xs sm:text-sm text-slate-400">
-              <li>
-                <Link
-                  href="/tuyen-lien-tinh/hai-phong-mong-cai"
-                  className="hover:text-red-400 transition-colors flex items-center justify-between py-0.5"
-                >
-                  <span>Móng Cái ⇄ Hạ Long ⇄ Hải Phòng ⇄ Hà Nội</span>
-                  <ArrowRight className="w-3.5 h-3.5 text-slate-600" />
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/tuyen-lien-tinh/ha-long-bac-ninh-bac-giang"
-                  className="hover:text-red-400 transition-colors flex items-center justify-between py-0.5"
-                >
-                  <span>Hà Nội ⇄ Bắc Ninh ⇄ Bắc Giang</span>
-                  <ArrowRight className="w-3.5 h-3.5 text-slate-600" />
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/tuyen-lien-tinh/hai-phong-bac-ninh-bac-giang"
-                  className="hover:text-red-400 transition-colors flex items-center justify-between py-0.5"
-                >
-                  <span>Hải Phòng ⇄ Bắc Ninh ⇄ Bắc Giang</span>
-                  <ArrowRight className="w-3.5 h-3.5 text-slate-600" />
-                </Link>
-              </li>
+              {routes.slice(0, 3).map((route) => (
+                <li key={route.slug}>
+                  <Link
+                    href={`/tuyen-lien-tinh/${route.slug}`}
+                    className="hover:text-red-400 transition-colors flex items-center justify-between py-0.5"
+                  >
+                    <span>{route.name}</span>
+                    <ArrowRight className="w-3.5 h-3.5 text-slate-600" />
+                  </Link>
+                </li>
+              ))}
               <li className="pt-2 border-t border-slate-900">
                 <Link
                   href="/tuyen-lien-tinh"

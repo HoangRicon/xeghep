@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { RouteItem } from "@/lib/types";
 import {
   ArrowRight,
   CheckCircle2,
@@ -9,34 +10,13 @@ import {
   Zap,
 } from "lucide-react";
 
-export function IntroTeaser() {
+export function IntroTeaser({ routes }: { routes: RouteItem[] }) {
   const highlightFeatures = [
     "Chỉ ghép 1–3 khách/chuyến, không gian rộng rãi",
     "Xuất phát nhanh, không chờ đợi gom khách lâu",
     "Giá rõ ràng, trọn gói gồm phí cầu đường bến bãi",
     "Cam kết là xe đời mới sạch sẽ, bảo dưỡng định kỳ",
     "Phục vụ 24/7 liên tục ngày đêm và các dịp lễ tết",
-  ];
-
-  const popularRoutes = [
-    {
-      route: "Móng Cái ⇄ Hạ Long ⇄ Hải Phòng ⇄ Hà Nội",
-      desc: "Tuyến cao tốc huyết mạch kết nối du lịch, giao thương miền Bắc.",
-      tag: "Cao tốc 100%",
-      href: "/tuyen-lien-tinh/hai-phong-ha-noi-noi-bai",
-    },
-    {
-      route: "Hà Nội ⇄ Bắc Ninh ⇄ Bắc Giang",
-      desc: "Kết nối trung tâm thủ đô đến các khu công nghiệp trọng điểm.",
-      tag: "KCN trọng điểm",
-      href: "/tuyen-lien-tinh/ha-long-bac-ninh-bac-giang",
-    },
-    {
-      route: "Hải Phòng ⇄ Bắc Ninh ⇄ Bắc Giang",
-      desc: "Xe chạy liên tục, đưa đón kỹ sư, chuyên gia và người dân tận nơi.",
-      tag: "Chạy liên tục",
-      href: "/tuyen-lien-tinh/hai-phong-bac-ninh-bac-giang",
-    },
   ];
 
   return (
@@ -155,23 +135,25 @@ export function IntroTeaser() {
 
               {/* Danh sách tuyến xe tinh gọn có liên kết nội bộ chuẩn SEO */}
               <div className="space-y-2">
-                {popularRoutes.map((item, idx) => (
+                {routes.slice(0, 3).map((route) => (
                   <Link
-                    key={idx}
-                    href={item.href}
+                    key={route.slug}
+                    href={`/tuyen-lien-tinh/${route.slug}`}
                     className="block p-2.5 rounded-xl border border-slate-100 bg-slate-50/60 hover:bg-white hover:border-blue-300 hover:shadow-sm transition-all group/route"
-                    title={`Xem bảng giá và lộ trình tuyến ${item.route}`}
+                    title={`Xem bảng giá và lộ trình tuyến ${route.name}`}
                   >
                     <div className="flex items-center justify-between gap-1.5 mb-0.5">
-                      <span className="text-xs sm:text-[13px] font-bold text-slate-900 group-hover/route:text-blue-600 transition-colors truncate">
-                        {item.route}
+                      <span className="text-xs sm:text-[13px] font-bold text-slate-900 group-hover/route:text-blue-600 transition-colors">
+                        {route.name}
                       </span>
-                      <span className="flex-shrink-0 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-blue-100 text-blue-800">
-                        {item.tag}
-                      </span>
+                      {route.duration && (
+                        <span className="flex-shrink-0 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-blue-100 text-blue-800">
+                          {route.duration}
+                        </span>
+                      )}
                     </div>
                     <p className="text-[11px] text-slate-600 truncate leading-normal">
-                      {item.desc}
+                      Xem bảng giá và lộ trình{route.distance && ` · ${route.distance}`}
                     </p>
                   </Link>
                 ))}

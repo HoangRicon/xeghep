@@ -100,7 +100,7 @@ export default async function HomePage() {
       <WhyChooseUs />
 
       {/* Section 5 — Giới Thiệu Ngắn */}
-      <IntroTeaser />
+      <IntroTeaser routes={routes} />
     </>
   );
 }

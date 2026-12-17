@@ -83,6 +83,18 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  async redirects() {
+    // Dự phòng khi proxy chuyển www đến ứng dụng này. Cloudflare vẫn cần
+    // chuyển hướng tại biên nếu www đang được phục vụ bởi ứng dụng khác.
+    return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "www\\.xeghep24h\\.vn" }],
+        destination: "https://xeghep24h.vn/:path*",
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       // Security headers (giữ nguyên từ website)

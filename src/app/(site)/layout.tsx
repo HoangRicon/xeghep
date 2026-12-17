@@ -133,7 +133,7 @@ export default async function RootLayout({
         <main id="main-content" className="flex-grow">
           {children}
         </main>
-        <Footer companyInfo={companySettings.info} />
+        <Footer companyInfo={companySettings.info} routes={routes} />
         <FloatingContact companyInfo={companySettings.info} />
         <BookingActivityToast />
         <BookingSupportPopup companyInfo={companySettings.info} />

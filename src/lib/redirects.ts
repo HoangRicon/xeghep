@@ -37,15 +37,16 @@ export function resolveRedirect(
 
   const current = normalizePath(pathname);
   for (const entry of redirects) {
-    if (!entry || typeof entry.from !== "string") continue;
+    if (!entry || typeof entry.from !== "string" || !entry.from.trim()) continue;
     const from = normalizePath(entry.from);
     if (!from || from !== current) continue;
 
+    const status = toStatusCode(entry.statusCode);
+    // CMS yêu cầu để trống URL đích khi đánh dấu trang đã gỡ.
+    if (status === 410) return { type: "gone" };
+
     const to = String(entry.to ?? "").trim();
     if (!to) return { type: "none" };
-
-    const status = toStatusCode(entry.statusCode);
-    if (status === 410) return { type: "gone" };
 
     const targetPath = normalizePath(to);
     if (targetPath === current) return { type: "none" };
