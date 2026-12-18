@@ -28,6 +28,7 @@ export function getFallbackSiteDomain(): string {
 export const SITE_DOMAIN = getFallbackSiteDomain();
 export const BRAND_NAME = "Xe Ghép Liên Tỉnh";
 export const DEFAULT_OG_IMAGE = "/images/og-xe-ghep-lien-tinh.webp";
+export const DEFAULT_OG_SIZE = { width: 1920, height: 1080 };
 
 export interface PageMetadataInput {
   title: string;
@@ -38,6 +39,8 @@ export interface PageMetadataInput {
   modifiedTime?: string;
   author?: string;
   image?: string;
+  imageWidth?: number | null;
+  imageHeight?: number | null;
   noindex?: boolean;
   siteDomain?: string;
   appendBrand?: boolean;
@@ -56,6 +59,8 @@ export function constructMetadata({
   modifiedTime,
   author,
   image = DEFAULT_OG_IMAGE,
+  imageWidth,
+  imageHeight,
   noindex = false,
   siteDomain,
   appendBrand = true,
@@ -65,6 +70,10 @@ export function constructMetadata({
     ? title.slice(0, -(BRAND_NAME.length + 3))
     : title;
   const fullTitle = appendBrand ? `${cleanTitle} | ${BRAND_NAME}` : cleanTitle;
+  const imageSize = image === DEFAULT_OG_IMAGE ? DEFAULT_OG_SIZE : {
+    width: imageWidth ?? undefined,
+    height: imageHeight ?? undefined,
+  };
 
   const metadata: Metadata = {
     // appendBrand = true: layout template "%s | brandName" tự nối hậu tố.
@@ -84,8 +93,7 @@ export function constructMetadata({
       images: [
         {
           url: image,
-          width: 1200,
-          height: 630,
+          ...imageSize,
           alt: title,
         },
       ],

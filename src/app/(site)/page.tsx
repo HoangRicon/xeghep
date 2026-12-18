@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { constructMetadata } from "@/lib/seo";
+import { constructMetadata, DEFAULT_OG_IMAGE, DEFAULT_OG_SIZE } from "@/lib/seo";
+import { resolveSiteDomain } from "@/lib/seo-server";
 import { HeroSection } from "@/components/home/HeroSection";
 import { HeroBookingBar } from "@/components/home/HeroBookingBar";
 import { RoutePricingGrid } from "@/components/home/RoutePricingGrid";
@@ -8,17 +9,25 @@ import { IntroTeaser } from "@/components/home/IntroTeaser";
 import { getRoutes, getCompanySettings } from "@/lib/api";
 import { Award, CheckCircle2, Phone, Zap } from "lucide-react";
 
-/**
- * Metadata for Homepage
- * Sets absolute self-referencing canonical to "/" (strictly adheres to AGENTS.md rule 1.3)
- */
-export const metadata: Metadata = constructMetadata({
-  title:
-    "Xe Ghép Liên Tỉnh - Móng Cái, Hạ Long, Hải Phòng, Bắc Ninh, Bắc Giang, Hà Nội",
-  description:
-    "Dịch vụ xe ghép liên tỉnh chuyên tuyến Móng Cái – Hạ Long – Hải Phòng – Bắc Ninh – Bắc Giang – Hà Nội. Cam kết là xe riêng đời mới, đưa đón tận nhà, giá trọn gói, phục vụ 24/7.",
-  path: "/",
-});
+export async function generateMetadata(): Promise<Metadata> {
+  const siteDomain = await resolveSiteDomain();
+  return {
+    ...constructMetadata({
+      title:
+        "Xe Ghép Liên Tỉnh - Móng Cái, Hạ Long, Hải Phòng, Bắc Ninh, Bắc Giang, Hà Nội",
+      description:
+        "Dịch vụ xe ghép liên tỉnh chuyên tuyến Móng Cái – Hạ Long – Hải Phòng – Bắc Ninh – Bắc Giang – Hà Nội. Cam kết là xe riêng đời mới, đưa đón tận nhà, giá trọn gói, phục vụ 24/7.",
+      path: "/",
+      siteDomain,
+      appendBrand: false,
+      image: new URL(DEFAULT_OG_IMAGE, siteDomain).href,
+      imageWidth: DEFAULT_OG_SIZE.width,
+      imageHeight: DEFAULT_OG_SIZE.height,
+    }),
+    // URL đều đã tuyệt đối. Next 15 sẽ bỏ dấu / ở gốc nếu phân giải qua metadataBase.
+    metadataBase: null,
+  };
+}
 
 export default async function HomePage() {
   const [companySettings, routes] = await Promise.all([

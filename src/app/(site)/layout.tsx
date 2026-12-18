@@ -10,6 +10,8 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { buildGlobalBusinessSchema } from "@/lib/schema";
 import {
   BRAND_NAME,
+  DEFAULT_OG_IMAGE,
+  DEFAULT_OG_SIZE,
   normalizeSiteDomain,
   getFallbackSiteDomain,
 } from "@/lib/seo";
@@ -57,7 +59,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const siteDomain =
     normalizeSiteDomain(info.website) || getFallbackSiteDomain();
   const ogImage =
-    info.defaultOgImageUrl || `${siteDomain}/images/og-xe-ghep-lien-tinh.webp`;
+    info.defaultOgImageUrl || `${siteDomain}${DEFAULT_OG_IMAGE}`;
 
   return {
     metadataBase: new URL(siteDomain),
@@ -75,8 +77,7 @@ export async function generateMetadata(): Promise<Metadata> {
       images: [
         {
           url: ogImage,
-          width: 1200,
-          height: 630,
+          ...(!info.defaultOgImageUrl && DEFAULT_OG_SIZE),
           alt: `${brandName} - Dịch vụ xe ghép liên tỉnh đón trả tận nơi`,
         },
       ],

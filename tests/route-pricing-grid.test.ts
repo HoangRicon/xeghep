@@ -67,11 +67,13 @@ describe("RoutePricingCard", () => {
         route: {
           ...route,
           imageUrl: "http://localhost:3001/media/HaiPhong-2.webp",
+          imageAlt: "Cầu bắc qua sông ở Hải Phòng về đêm",
         },
       }),
     );
 
     expect(html).toContain("HaiPhong-2.webp");
+    expect(html).toContain('alt="Cầu bắc qua sông ở Hải Phòng về đêm"');
     expect(html).not.toContain("localhost:3001");
   });
 

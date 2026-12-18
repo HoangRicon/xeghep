@@ -1,8 +1,21 @@
 import { describe, it, expect } from "vitest";
 import { constructMetadata, SITE_DOMAIN, BRAND_NAME } from "../src/lib/seo";
 import { slugify, formatVND } from "../src/lib/utils";
+import { serializeImage } from "@/lib/api/serialize";
+import { vi } from "vitest";
 
 describe("SEO Utilities & Metadata Compliance", () => {
+  it("uses the public origin for media even if production CMS media points to localhost", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("PAYLOAD_PUBLIC_SERVER_URL", "http://localhost:3001");
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://xeghep24h.vn");
+    try {
+      expect(serializeImage({ filename: "ảnh xe.webp" })?.url)
+        .toBe("https://xeghep24h.vn/media/%E1%BA%A3nh%20xe.webp");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it("slugify should strip Vietnamese accents and convert spaces/special chars to hyphens", () => {
     expect(slugify("Xe Ghép Hà Nội - Ninh Bình")).toBe("xe-ghep-ha-noi-ninh-binh");
     expect(slugify("Đón tiễn sân bay Nội Bài")).toBe("don-tien-san-bay-noi-bai");

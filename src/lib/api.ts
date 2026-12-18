@@ -298,6 +298,7 @@ export type GetRoutesOptions = {
 };
 
 function toRouteItem(card: RouteCardOut): RouteItem {
+  const image = card.ogImage ?? card.thumbnail;
   return {
     slug: card.slug,
     name: card.name,
@@ -322,7 +323,8 @@ function toRouteItem(card: RouteCardOut): RouteItem {
     faqs: [],
     regions: card.regions ?? [],
     isBannerTop: card.isBannerTop,
-    imageUrl: card.ogImage?.url ?? card.thumbnail?.url ?? undefined,
+    imageUrl: toMediaSrc(image?.url),
+    imageAlt: image?.alt?.trim() || undefined,
   };
 }
 

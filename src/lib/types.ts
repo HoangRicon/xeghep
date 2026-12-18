@@ -26,6 +26,8 @@ export interface RouteItem {
   isBannerTop?: boolean;
   /** Ảnh nền lấy từ ảnh SEO (ogImage) của tuyến trong CMS. */
   imageUrl?: string;
+  /** Mô tả do CMS lưu cho chính ảnh được hiển thị. */
+  imageAlt?: string;
 }
 
 export interface CompanyInfoData {

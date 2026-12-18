@@ -22,7 +22,7 @@ export function RoutePricingCard({
       {/* Ảnh nền lấy từ ảnh SEO (ogImage) đã cấu hình khi tạo tuyến */}
       <Image
         src={imageSrc}
-        alt=""
+        alt={route.imageAlt ?? ""}
         fill
         sizes="(max-width: 640px) 50vw, (max-width: 1024px) 50vw, 33vw"
         quality={75}

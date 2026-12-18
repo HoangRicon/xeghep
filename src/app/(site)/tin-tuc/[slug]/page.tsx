@@ -66,6 +66,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     modifiedTime: article.updatedAt,
     author: article.author,
     image: ogImageUrl,
+    imageWidth: seo?.ogImage?.width,
+    imageHeight: seo?.ogImage?.height,
     noindex: seo?.noindex || false,
     appendBrand: seo?.appendBrand ?? true,
   });

@@ -3,6 +3,7 @@ import type { PriceTier } from '../pricing/types';
 import type { Media, Route } from '../../payload-types';
 import { sanitizeRoutePricingHtml } from '../seo/sanitize';
 import { sanitizeRoutePricingCss } from '../seo/sanitizeRoutePricingCss';
+import { getFallbackSiteDomain } from '../seo';
 
 export const NO_STORE_HEADER = { 'Cache-Control': 'private, no-store' } as const;
 export const PUBLIC_CACHE_HEADERS = {
@@ -52,8 +53,14 @@ export function toVietnamIso(date: Date): string {
 }
 
 export function serverBase(): string {
-  // Dự án gộp: media được phục vụ bởi chính app (D6) — mặc định trỏ về origin của app.
-  return (process.env.PAYLOAD_PUBLIC_SERVER_URL || 'http://localhost:3000').replace(/\/+$/, '');
+  const configured = process.env.PAYLOAD_PUBLIC_SERVER_URL?.trim().replace(/\/+$/, '');
+  if (process.env.NODE_ENV !== 'production') return configured || 'http://localhost:3000';
+
+  // CMS_URL có thể dùng loopback, nhưng URL ảnh công khai cần origin của website.
+  if (configured && !/^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(configured)) {
+    return configured;
+  }
+  return getFallbackSiteDomain();
 }
 
 export type MediaLike =
@@ -71,7 +78,7 @@ function resolveMedia(media: MediaLike): Media | null {
 export function mediaUrl(media: MediaLike): string | null {
   const doc = resolveMedia(media);
   if (!doc?.filename) return null;
-  return `${serverBase()}/media/${doc.filename}`;
+  return `${serverBase()}/media/${encodeURIComponent(doc.filename)}`;
 }
 
 export function serializeImage(media: MediaLike): ImageOut | null {

@@ -58,6 +58,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       description: seo?.metaDescription || defaultDescription,
       path: `/tuyen-lien-tinh/${route.slug}`,
       image: seo?.ogImage?.url || route.imageUrl,
+      imageWidth: seo?.ogImage?.width,
+      imageHeight: seo?.ogImage?.height,
       noindex: seo?.noindex || false,
       appendBrand: seo?.appendBrand ?? true,
     });
