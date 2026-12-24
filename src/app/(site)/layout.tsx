@@ -17,6 +17,7 @@ import {
 } from "@/lib/seo";
 import { getRoutes, getCompanySettings, getCustomCode } from "@/lib/api";
 import { buildHeadInjectionScript } from "@/lib/custom-code";
+import { buildChunkRecovery } from "@/lib/chunk-recovery";
 
 // Lazy load non-critical components to reduce initial bundle
 const BookingActivityToast = dynamic(
@@ -111,6 +112,11 @@ export default async function RootLayout({
     <html lang="vi" className={fontSans.variable}>
       <head>
         <meta charSet="UTF-8" />
+        {/* Chạy trước khi React khởi động, kể cả khi chính tệp layout bị mất. */}
+        <script
+          id="site-chunk-recovery"
+          dangerouslySetInnerHTML={{ __html: buildChunkRecovery(companySettings.info) }}
+        />
         {customCode.headCode.trim() && (
           <Script
             id="custom-code-head-injection"

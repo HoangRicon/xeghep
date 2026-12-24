@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node scripts/retain-next-assets.mjs snapshot",
     "build": "next build",
+    "postbuild": "node scripts/retain-next-assets.mjs restore",
     "start": "next start -p 3001",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
