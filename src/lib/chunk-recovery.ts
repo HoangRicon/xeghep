@@ -19,7 +19,7 @@ export function buildChunkRecovery(info: Contact, missingScript = false) {
   return String.raw`(function(c,missing){
   if(/^\/(?:admin|payload-admin|api)(?:\/|$)/.test(location.pathname))return;
   if(window.__xgMissingChunk){if(missing)window.__xgMissingChunk();return;}
-  var handled=false,failed=false,box;
+  var handled=false,failed=false,box,reloadButton;
   function show(){
     if(!window.document||!document.body||!failed||(box&&box.isConnected))return;
     box=document.createElement('section');
@@ -42,12 +42,17 @@ export function buildChunkRecovery(info: Contact, missingScript = false) {
     call.href=c.phone;
     var chat=add('a','Nhắn Zalo',action+'background:#075dcc;color:white');
     chat.href=c.zalo;chat.target='_blank';chat.rel='noopener noreferrer';
-    add('button','Tải lại trang',action+'background:#f1f5f9;color:#172033').onclick=function(){location.reload()};
+    reloadButton=add('button','Tải lại trang',action+'background:#f1f5f9;color:#172033');
     document.body.appendChild(box);call.focus({preventScroll:true});
   }
   function fallback(){
     if(failed)return;
     failed=true;
+    // Khi hydration bị treo, React có thể giữ sự kiện tại document trước
+    // khi nó tới button. Bắt ở window và chỉ xử lý đúng nút tải lại.
+    window.addEventListener('click',function(event){
+      if(reloadButton&&event.target===reloadButton)location.reload();
+    },true);
     // React có thể thay toàn bộ body sau lỗi. Giữ các nút ở ngoài cây React.
     new MutationObserver(show).observe(document,{childList:true,subtree:true});
     show();

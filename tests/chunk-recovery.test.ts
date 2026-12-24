@@ -47,6 +47,7 @@ describe("Phục hồi trang khi mất JavaScript của Next", () => {
     await Promise.resolve();
     expect(b.document.querySelector('a[href^="tel:"]')?.getAttribute("href")).toBe(contact.hotlineHref);
     expect(b.document.querySelector('a[target="_blank"]')?.getAttribute("href")).toBe(contact.zaloHref);
+    b.document.addEventListener("click", event => event.stopPropagation(), true);
     b.document.querySelector("button")?.click();
     expect(b.reload).toHaveBeenCalledTimes(1);
     b.window.close();
