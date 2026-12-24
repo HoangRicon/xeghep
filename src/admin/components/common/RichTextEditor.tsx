@@ -1,22 +1,14 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
-import {
-  Bold,
-  Italic,
-  Heading2,
-  Heading3,
-  Pilcrow,
-  List,
-  ListOrdered,
-  Quote,
-  Link as LinkIcon,
-  Image as ImageIcon,
-  Code,
-  Eye,
-  RemoveFormatting,
-} from 'lucide-react';
-import { Button } from '@/admin/components/ui/Button';
+import { useState, useRef, useEffect } from 'react';
+import { Code, Eye, BookOpen } from 'lucide-react';
+import DOMPurify from 'dompurify';
+import { EditorToolbar } from './EditorToolbar';
+import { EditorHistory } from './editorHistory';
+import { EditImageDialog, TableDialog } from './EditorBlocks';
+import { Modal } from '@/admin/components/ui/Modal';
+import { EditorMenu, LinkDialog } from './EditorActions';
+import { applyLink, caretAtPoint, insertElement, linkAt, makeFigure, normalizeLink, restoreRange, selectedRange } from './editorSelection';
 import { MediaPickerModal } from './MediaPickerModal';
-import { injectTocIds, slugify } from '@/admin/lib/utils';
+import { injectTocIds } from '@/admin/lib/utils';
 import type { MediaDoc } from '@/admin/types/media';
 
 export interface RichTextEditorProps {
@@ -40,127 +32,212 @@ export function RichTextEditor({
   className = '',
   id,
 }: RichTextEditorProps) {
-  // Chế độ: 'visual' (WYSIWYG) hoặc 'code' (HTML source)
   const [mode, setMode] = useState<'visual' | 'code'>('visual');
-  const [isMediaPickerOpen, setIsMediaPickerOpen] = useState(false);
-  const [isLinkPromptOpen, setIsLinkPromptOpen] = useState(false);
-  const [linkUrl, setLinkUrl] = useState('');
-
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [dialog, setDialog] = useState<'link' | 'image' | 'editImage' | 'table' | 'preview' | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const block = useRef<HTMLTableElement | HTMLImageElement | null>(null);
+  const [file, setFile] = useState<File>();
+  const [message, setMessage] = useState('');
   const editorRef = useRef<HTMLDivElement>(null);
+  const [history] = useState(() => new EditorHistory());
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const lastSelection = useRef<Range | null>(null);
+  const saved = useRef<Range | null>(null);
+  const link = useRef<HTMLAnchorElement | null>(null);
+  const codePosition = useRef(0);
+  const emitted = useRef<string | null>(null);
 
-  // Đồng bộ nội dung từ value prop vào contentEditable khi ở chế độ visual
+  // Không ghi đè DOM vừa soạn khi cha trả lại HTML đã gắn ID mục lục.
+  // Việc thay innerHTML sẽ làm mất vùng chọn và lịch sử hoàn tác.
   useEffect(() => {
-    if (mode === 'visual' && editorRef.current) {
-      if (editorRef.current.innerHTML !== value) {
-        editorRef.current.innerHTML = value || '';
+    const editor = editorRef.current;
+    if (!editor || mode !== 'visual') {
+      emitted.current = null;
+      return;
+    }
+    if (value !== emitted.current) {
+      editor.innerHTML = DOMPurify.sanitize(value || '', { USE_PROFILES: { html: true }, ADD_ATTR: ['target'], FORBID_TAGS: ['style', 'form', 'input', 'button'] });
+      lastSelection.current = null;
+      history.reset(editor);
+      emitted.current = null;
+    }
+  }, [value, mode, history]);
+
+  useEffect(() => {
+    function remember() {
+      const editor = editorRef.current;
+      if (!editor) return;
+      const range = selectedRange(editor);
+      if (range) lastSelection.current = range;
+    }
+    document.addEventListener('selectionchange', remember);
+    return () => document.removeEventListener('selectionchange', remember);
+  }, []);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const escape = (event: KeyboardEvent) => {
+      if (!dialog && !menu && event.key === 'Escape') setExpanded(false);
+    };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [expanded, dialog, menu]);
+
+  function handleContentUpdate(typing = false) {
+    const editor = editorRef.current;
+    if (!editor) return;
+    history.record(editor, typing);
+    const { html } = injectTocIds(editor.innerHTML);
+    emitted.current = html;
+    onChange(html);
+  }
+
+  function capture(target?: EventTarget | null, explicitRange?: Range | null) {
+    block.current = null;
+    setMessage('');
+    const editor = editorRef.current;
+    if (!editor) {
+      codePosition.current = textareaRef.current?.selectionEnd ?? value.length;
+      return;
+    }
+    const range = explicitRange || selectedRange(editor) || lastSelection.current;
+    saved.current = range?.cloneRange() ?? null;
+    link.current = (target instanceof Element && target.closest('a')) || (range && linkAt(range));
+  }
+
+  function closeDialog() {
+    setDialog(null);
+    setFile(undefined);
+    if (editorRef.current) restoreRange(editorRef.current, saved.current);
+    else textareaRef.current?.focus({ preventScroll: true });
+  }
+
+  function openLink() {
+    setMenu(null);
+    setDialog('link');
+  }
+
+  function openImage(upload?: File) {
+    setMenu(null);
+    setFile(upload);
+    setDialog('image');
+  }
+
+  function execCommand(command: string, arg?: string) {
+    const editor = editorRef.current;
+    if (!editor) return;
+    if (command === 'undo' || command === 'redo') {
+      if (history.move(editor, command === 'undo' ? -1 : 1)) {
+        lastSelection.current = selectedRange(editor);
+        handleContentUpdate();
       }
+      return;
     }
-  }, [value, mode]);
-
-  // Xử lý cập nhật nội dung từ ContentEditable ra ngoài kèm injectTocIds
-  const handleContentUpdate = useCallback(() => {
-    if (editorRef.current) {
-      const rawHtml = editorRef.current.innerHTML;
-      // Tự động gắn id chuẩn SEO cho mọi thẻ H2
-      const { html: processedHtml } = injectTocIds(rawHtml);
-      onChange(processedHtml);
-    }
-  }, [onChange]);
-
-  // Thực thi lệnh định dạng
-  const execCommand = (command: string, arg: string | undefined = undefined) => {
-    if (mode !== 'visual') return;
-    editorRef.current?.focus();
-    if (typeof document !== 'undefined' && typeof document.execCommand === 'function') {
-      document.execCommand(command, false, arg);
-    }
+    restoreRange(editor, selectedRange(editor) || lastSelection.current);
+    document.execCommand?.(command, false, arg);
     handleContentUpdate();
-  };
+  }
 
-  // Định dạng thẻ H2 kèm tự sinh id cho TOC
-  const handleInsertH2 = () => {
-    if (mode !== 'visual') return;
-    editorRef.current?.focus();
-    const selection = typeof window !== 'undefined' && window.getSelection ? window.getSelection() : null;
-    const selectedText = selection ? selection.toString().trim() : '';
-
-    if (selectedText) {
-      const id = slugify(selectedText);
-      const h2Html = `<h2 id="${id}">${selectedText}</h2>`;
-      if (typeof document !== 'undefined' && typeof document.execCommand === 'function') {
-        document.execCommand('insertHTML', false, h2Html);
-      } else if (editorRef.current) {
-        editorRef.current.innerHTML += h2Html;
-      }
-    } else {
-      if (typeof document !== 'undefined' && typeof document.execCommand === 'function') {
-        document.execCommand('formatBlock', false, '<h2>');
-      } else if (editorRef.current) {
-        editorRef.current.innerHTML += '<h2 id="tieu-de-2">Tiêu đề 2</h2>';
-      }
+  function saveBlock(node: HTMLElement | null) {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const range = restoreRange(editor, saved.current);
+    const previous = block.current;
+    if (previous && editor.contains(previous)) {
+      const target = previous.closest('figure') && previous instanceof HTMLImageElement ? previous.closest('figure')! : previous;
+      // insertHTML gộp chú thích vào đoạn kế tiếp khi thay cả khối trên WebKit.
+      range.setStartAfter(target);
+      range.collapse(true);
+      if (node) target.replaceWith(node);
+      else target.remove();
+    } else if (node) {
+      range.collapse(false);
+      insertElement(range, node);
     }
+    block.current = null;
+    setDialog(null);
+    setFile(undefined);
     handleContentUpdate();
-  };
+  }
 
-  // Định dạng thẻ H3
-  const handleInsertH3 = () => {
-    execCommand('formatBlock', '<h3>');
-  };
+  function saveLink(href: string, label: string, newTab = false) {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const range = restoreRange(editor, saved.current);
+    applyLink(range, href, label, link.current, newTab);
+    const selection = window.getSelection();
+    if (selection?.rangeCount) selection.collapseToEnd();
+    setDialog(null);
+    handleContentUpdate();
+  }
 
-  // Định dạng đoạn văn
-  const handleInsertParagraph = () => {
-    execCommand('formatBlock', '<p>');
-  };
+  function unlink() {
+    const editor = editorRef.current;
+    const anchor = link.current;
+    if (!editor || !anchor || !editor.contains(anchor)) return;
+    const range = restoreRange(editor, saved.current);
+    range.selectNodeContents(anchor);
+    if (!document.execCommand?.('unlink', false)) anchor.replaceWith(...anchor.childNodes);
+    setMenu(null);
+    setDialog(null);
+    handleContentUpdate();
+  }
 
-  // Chèn liên kết
-  const handleConfirmLink = () => {
-    if (linkUrl.trim()) {
-      execCommand('createLink', linkUrl.trim());
+  function handleSelectMedia(media: MediaDoc) {
+    const figure = makeFigure(media);
+    if (!figure) {
+      setMessage('Ảnh chưa có đường dẫn hợp lệ. Vui lòng chọn ảnh khác.');
+      closeDialog();
+      return;
     }
-    setIsLinkPromptOpen(false);
-    setLinkUrl('');
-  };
-
-  // Chèn ảnh từ MediaPickerModal
-  const handleSelectMedia = (media: MediaDoc) => {
-    const imgUrl = media.sizes?.hero?.url || media.sizes?.card?.url || media.url || '';
-    const altText = media.alt || '';
-    const captionText = media.caption ? `<figcaption class="text-xs text-center text-slate-400 mt-1">${media.caption}</figcaption>` : '';
-
-    const figureHtml = `
-      <figure class="my-4 text-center">
-        <img src="${imgUrl}" alt="${altText}" class="rounded-xl mx-auto max-w-full h-auto shadow-md" loading="lazy" />
-        ${captionText}
-      </figure>
-    `;
-
-    if (mode === 'visual') {
-      editorRef.current?.focus();
-      if (typeof document !== 'undefined' && typeof document.execCommand === 'function') {
-        document.execCommand('insertHTML', false, figureHtml);
-      } else if (editorRef.current) {
-        editorRef.current.innerHTML += figureHtml;
-      }
-      handleContentUpdate();
-    } else {
-      // Code mode: chèn vào textarea
-      const current = value || '';
-      const { html } = injectTocIds(`${current}\n${figureHtml}`);
+    if (editorRef.current) return saveBlock(figure);
+    if (textareaRef.current) {
+      const pos = codePosition.current;
+      const before = value.slice(0, pos) + figure.outerHTML;
+      const { html } = injectTocIds(before + value.slice(pos));
       onChange(html);
+      const offset = injectTocIds(before).html.length;
+      requestAnimationFrame(() => textareaRef.current?.setSelectionRange(offset, offset));
     }
-    setIsMediaPickerOpen(false);
-  };
+    setDialog(null);
+    setFile(undefined);
+  }
 
-  // Xóa định dạng
-  const handleClearFormat = () => {
-    execCommand('removeFormat');
-  };
+  function onContextMenu(event: React.MouseEvent<HTMLDivElement>) {
+    if (event.shiftKey || (event.nativeEvent as PointerEvent).pointerType === 'touch') return;
+    event.preventDefault();
+    const { clientX: x, clientY: y } = event;
+    const current = selectedRange(event.currentTarget);
+    const point = x || y ? caretAtPoint(event.currentTarget, x, y) : null;
+    const keep = current && !current.collapsed && (!point || current.isPointInRange(point.startContainer, point.startOffset));
+    capture(event.target, keep ? current : point);
+    const box = saved.current?.getBoundingClientRect?.();
+    setMenu({ x: x || box?.left || 8, y: y || box?.bottom || 8 });
+  }
 
+  function onPaste(event: React.ClipboardEvent<HTMLDivElement>) {
+    const image = Array.from(event.clipboardData.files || []).find(item => item.type.startsWith('image/'));
+    if (image) {
+      event.preventDefault();
+      capture();
+      openImage(image);
+      return;
+    }
+    const href = normalizeLink(event.clipboardData.getData('text/plain'));
+    const selection = selectedRange(event.currentTarget);
+    if (!href || !selection?.toString().trim()) return;
+    event.preventDefault();
+    capture();
+    saveLink(href, link.current?.textContent ?? selection.toString());
+  }
+
+  const words = value.replace(/<[^>]*>|&nbsp;/gi, ' ').trim().match(/\S+/g)?.length ?? 0;
+  const outline = injectTocIds(value).toc;
   return (
-    <div className={`space-y-1.5 ${className}`}>
+    <div className={expanded ? 'fixed inset-0 z-40 overflow-y-auto bg-white p-3 sm:p-6 space-y-2' : `space-y-1.5 ${className}`}>
       {/* Label & Chuyển đổi chế độ */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         {label && (
           <label htmlFor={id} className="block text-xs font-semibold text-slate-700">
             {label}
@@ -168,6 +245,10 @@ export function RichTextEditor({
         )}
 
         <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200 text-xs">
+          <button type="button" onClick={() => { capture(); setDialog('preview'); }}
+            className="flex items-center gap-1 rounded px-2 py-1 font-medium text-slate-700 hover:bg-white">
+            <BookOpen size={14} />Xem trước
+          </button>
           <button
             type="button"
             onClick={() => setMode('visual')}
@@ -199,191 +280,70 @@ export function RichTextEditor({
 
       {/* Editor Box */}
       <div
-        className={`rounded-2xl border bg-white overflow-hidden transition ${
+        className={`rounded-2xl border bg-white transition ${
           error ? 'border-rose-500 ring-1 ring-rose-500/20' : 'border-slate-200 focus-within:border-blue-500'
         }`}
       >
-        {/* Toolbar */}
-        <div className="flex flex-wrap items-center gap-1 p-2 bg-slate-50 border-b border-slate-200 text-slate-700">
-          <button
-            type="button"
-            onClick={() => execCommand('bold')}
-            disabled={mode === 'code'}
-            title="In đậm (Bold)"
-            className="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-600 hover:text-slate-900 transition disabled:opacity-40 cursor-pointer"
-            data-testid="toolbar-bold-btn"
-          >
-            <Bold className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => execCommand('italic')}
-            disabled={mode === 'code'}
-            title="In nghiêng (Italic)"
-            className="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-600 hover:text-slate-900 transition disabled:opacity-40 cursor-pointer"
-            data-testid="toolbar-italic-btn"
-          >
-            <Italic className="w-4 h-4" />
-          </button>
-
-          <span className="w-px h-4 bg-slate-200 mx-1" />
-
-          {/* Heading buttons */}
-          <button
-            type="button"
-            onClick={handleInsertH2}
-            disabled={mode === 'code'}
-            title="Tiêu đề 2 (H2 - Mục lục TOC)"
-            className="px-2 py-1 rounded-lg text-xs font-bold hover:bg-slate-200/70 text-slate-600 hover:text-slate-900 transition disabled:opacity-40 cursor-pointer flex items-center gap-1"
-            data-testid="toolbar-h2-btn"
-          >
-            <Heading2 className="w-4 h-4" />
-            <span>H2</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleInsertH3}
-            disabled={mode === 'code'}
-            title="Tiêu đề 3 (H3)"
-            className="px-2 py-1 rounded-lg text-xs font-bold hover:bg-slate-200/70 text-slate-600 hover:text-slate-900 transition disabled:opacity-40 cursor-pointer flex items-center gap-1"
-            data-testid="toolbar-h3-btn"
-          >
-            <Heading3 className="w-4 h-4" />
-            <span>H3</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleInsertParagraph}
-            disabled={mode === 'code'}
-            title="Đoạn văn bình thường"
-            className="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-600 hover:text-slate-900 transition disabled:opacity-40 cursor-pointer"
-            data-testid="toolbar-p-btn"
-          >
-            <Pilcrow className="w-4 h-4" />
-          </button>
-
-          <span className="w-px h-4 bg-slate-200 mx-1" />
-
-          {/* Lists & Quotes */}
-          <button
-            type="button"
-            onClick={() => execCommand('insertUnorderedList')}
-            disabled={mode === 'code'}
-            title="Danh sách không thứ tự (ul)"
-            className="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-600 hover:text-slate-900 transition disabled:opacity-40 cursor-pointer"
-            data-testid="toolbar-ul-btn"
-          >
-            <List className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => execCommand('insertOrderedList')}
-            disabled={mode === 'code'}
-            title="Danh sách có thứ tự (ol)"
-            className="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-600 hover:text-slate-900 transition disabled:opacity-40 cursor-pointer"
-            data-testid="toolbar-ol-btn"
-          >
-            <ListOrdered className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => execCommand('formatBlock', '<blockquote>')}
-            disabled={mode === 'code'}
-            title="Khối trích dẫn (Blockquote)"
-            className="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-600 hover:text-slate-900 transition disabled:opacity-40 cursor-pointer"
-            data-testid="toolbar-quote-btn"
-          >
-            <Quote className="w-4 h-4" />
-          </button>
-
-          <span className="w-px h-4 bg-slate-200 mx-1" />
-
-          {/* Link & Media */}
-          <button
-            type="button"
-            onClick={() => setIsLinkPromptOpen(true)}
-            disabled={mode === 'code'}
-            title="Chèn liên kết"
-            className="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-600 hover:text-slate-900 transition disabled:opacity-40 cursor-pointer"
-            data-testid="toolbar-link-btn"
-          >
-            <LinkIcon className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsMediaPickerOpen(true)}
-            title="Chèn ảnh từ thư viện Media"
-            className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 transition cursor-pointer flex items-center gap-1.5 border border-blue-200"
-            data-testid="toolbar-image-btn"
-          >
-            <ImageIcon className="w-4 h-4" />
-            <span>Chèn ảnh</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleClearFormat}
-            disabled={mode === 'code'}
-            title="Xóa định dạng"
-            className="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-600 hover:text-slate-900 transition disabled:opacity-40 cursor-pointer ml-auto"
-          >
-            <RemoveFormatting className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Modal nhập link nhanh */}
-        {isLinkPromptOpen && (
-          <div className="p-3 bg-slate-50 border-b border-slate-200 flex items-center gap-2 animate-in fade-in">
-            <LinkIcon className="w-4 h-4 text-blue-600 shrink-0" />
-            <input
-              type="url"
-              placeholder="Nhập đường dẫn URL (https://...)"
-              value={linkUrl}
-              onChange={(e) => setLinkUrl(e.target.value)}
-              className="flex-1 bg-white border border-slate-200 rounded-lg px-3 py-1 text-xs text-slate-900 outline-none focus:border-blue-500"
-              autoFocus
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleConfirmLink();
-                } else if (e.key === 'Escape') {
-                  setIsLinkPromptOpen(false);
-                }
-              }}
-              data-testid="link-url-input"
-            />
-            <Button
-              type="button"
-              size="sm"
-              variant="default"
-              onClick={handleConfirmLink}
-              className="text-xs h-7"
-              data-testid="confirm-link-btn"
-            >
-              Chèn
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={() => setIsLinkPromptOpen(false)}
-              className="text-xs h-7"
-            >
-              Hủy
-            </Button>
-          </div>
-        )}
-
-        {/* Body Editor Area */}
+        <EditorToolbar code={mode === 'code'} expanded={expanded} expand={() => setExpanded(!expanded)}
+          run={execCommand} insert={kind => {
+            capture();
+            if (kind === 'table') {
+              const node = saved.current?.startContainer;
+              const element = node instanceof Element ? node : node?.parentElement;
+              const table = element?.closest('table');
+              if (table && editorRef.current?.contains(table)) block.current = table;
+            }
+            setDialog(kind);
+          }} />
         {mode === 'visual' ? (
           <div
             id={id}
             ref={editorRef}
             contentEditable
-            onInput={handleContentUpdate}
-            onBlur={handleContentUpdate}
-            className="p-4 text-slate-800 text-sm focus:outline-none overflow-y-auto max-w-none space-y-2"
-            style={{ minHeight }}
+            onInput={event => handleContentUpdate((event.nativeEvent as InputEvent).inputType === 'insertText')}
+            role="textbox"
+            aria-multiline="true"
+            aria-label={label || 'Nội dung soạn thảo'}
+            onContextMenu={onContextMenu}
+            onPaste={onPaste}
+            onKeyDown={event => {
+              if (event.metaKey || event.ctrlKey) event.stopPropagation();
+              if ((event.ctrlKey || event.metaKey) && ['z', 'y'].includes(event.key.toLowerCase())) {
+                event.preventDefault();
+                execCommand(event.shiftKey || event.key.toLowerCase() === 'y' ? 'redo' : 'undo');
+                return;
+              }
+              if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+                event.preventDefault();
+                capture();
+                openLink();
+              }
+            }}
+            onClick={event => {
+              if (event.target instanceof HTMLImageElement) {
+                event.preventDefault();
+                capture();
+                block.current = event.target;
+                setDialog('editImage');
+              } else if (event.target instanceof Element && event.target.closest('a')) {
+                event.preventDefault();
+                if (event.detail <= 1) {
+                  capture(event.target);
+                  openLink();
+                }
+              }
+            }}
+            onDrop={event => {
+              if (!event.dataTransfer.files.length) return;
+              event.preventDefault();
+              capture(null, caretAtPoint(event.currentTarget, event.clientX, event.clientY));
+              openImage(event.dataTransfer.files[0]);
+            }}
+            onDragOver={event => {
+              if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+            }}
+            className="article-editor max-h-[60vh] overflow-y-auto p-4 text-slate-800 text-base leading-7 focus:outline-none max-w-none space-y-3"
+            style={expanded ? { height: 'calc(100dvh - 235px)', minHeight: '240px', maxHeight: 'none' } : { minHeight }}
             data-placeholder={placeholder}
             data-testid="rich-editor-visual"
           />
@@ -398,22 +358,51 @@ export function RichTextEditor({
             }}
             placeholder="Nhập mã nguồn HTML..."
             className="w-full p-4 bg-slate-50 text-slate-900 font-mono text-xs focus:outline-none resize-y border-none"
-            style={{ minHeight }}
+            style={expanded ? { height: 'calc(100dvh - 235px)', minHeight: '240px', maxHeight: 'none' } : { minHeight }}
             data-testid="rich-editor-code"
           />
         )}
       </div>
 
-      {/* Lỗi hiển thị */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1 py-1 text-xs text-slate-600">
+        <span>{words} từ · {Math.ceil(words / 220)} phút đọc · {value.match(/<img\b/gi)?.length ?? 0} ảnh · {value.match(/<a\s/gi)?.length ?? 0} liên kết</span>
+        {outline.length > 0 && mode === 'visual' && <select aria-label="Đi tới đề mục" value="" className="max-w-full truncate rounded-md border border-slate-200 p-1 sm:max-w-72"
+          onChange={event => {
+            const heading = editorRef.current?.querySelectorAll('h2')[Number(event.target.value)];
+            if (!heading || !editorRef.current) return;
+            const range = document.createRange();
+            range.selectNodeContents(heading);
+            range.collapse(true);
+            restoreRange(editorRef.current, range);
+            heading.scrollIntoView({ block: 'center' });
+          }}>
+          <option disabled value="">Mục lục ({outline.length})</option>
+          {outline.map((heading, index) => <option key={heading.id} value={index}>{heading.text}</option>)}
+        </select>}
+      </div>
+      {dialog === 'preview' && <Modal isOpen title="Xem trước nội dung" size="2xl" onClose={closeDialog}>
+        <iframe title="Nội dung bài viết" className="h-[65vh] w-full" sandbox=""
+          srcDoc={'<meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; style-src &apos;unsafe-inline&apos;; img-src https: http:"><style>body{font:16px/1.7 system-ui;color:#1e293b;overflow-wrap:anywhere}img{max-width:100%;height:auto;display:block;margin:auto}figure{margin:1em 0}figcaption{text-align:center;color:#475569}table{border-collapse:collapse;width:100%}td,th{border:1px solid #cbd5e1;padding:.5em}th{background:#eff6ff}a{pointer-events:none;color:#1d4ed8}</style>' +
+            DOMPurify.sanitize(value, { USE_PROFILES: { html: true }, FORBID_TAGS: ['style', 'form', 'input', 'button'] })} />
+      </Modal>}
+      {dialog === 'table' && <TableDialog close={closeDialog} save={saveBlock}
+        table={block.current as HTMLTableElement | null} />}
+      {dialog === 'editImage' && block.current && <EditImageDialog image={block.current as HTMLImageElement}
+        close={closeDialog} save={saveBlock} replace={() => openImage()} />}
       {error && <p className="text-xs text-rose-500 font-medium">{error}</p>}
 
-      {/* Tích hợp MediaPickerModal */}
-      <MediaPickerModal
-        isOpen={isMediaPickerOpen}
-        onClose={() => setIsMediaPickerOpen(false)}
-        onSelect={handleSelectMedia}
-        title="Chọn ảnh chèn vào bài viết"
-      />
+      {message && <p role="alert" className="text-sm text-red-700">{message}</p>}
+      {menu && <EditorMenu {...menu} link={link.current} onLink={openLink}
+        onImage={() => openImage()} onUnlink={unlink}
+        onClose={() => setMenu(null)} />}
+      {dialog === 'link' && (
+        <LinkDialog link={link.current} selectedText={saved.current?.toString() ?? ''}
+          onSave={saveLink} onClose={closeDialog} onUnlink={unlink} />
+      )}
+      {dialog === 'image' && (
+        <MediaPickerModal isOpen forEditor initialFile={file}
+          onClose={closeDialog} onSelect={handleSelectMedia} title="Chèn ảnh vào bài viết" />
+      )}
     </div>
   );
 }

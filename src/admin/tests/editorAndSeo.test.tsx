@@ -262,8 +262,7 @@ describe('Editor & SEO Utilities (Task T111)', () => {
       });
     });
 
-    it('chèn link khi xác nhận nhập url', () => {
-      document.execCommand = vi.fn();
+    it('chèn được địa chỉ làm chữ hiển thị khi chưa bôi đen', () => {
       const handleChange = vi.fn();
 
       render(
@@ -282,7 +281,10 @@ describe('Editor & SEO Utilities (Task T111)', () => {
       const confirmBtn = screen.getByTestId('confirm-link-btn');
       fireEvent.click(confirmBtn);
 
-      expect(document.execCommand).toHaveBeenCalledWith('createLink', false, 'https://xegheplientinh.vn');
+      const link = screen.getByTestId('rich-editor-visual').querySelector('a');
+      expect(link?.getAttribute('href')).toBe('https://xegheplientinh.vn');
+      expect(link?.textContent).toBe('https://xegheplientinh.vn');
+      expect(handleChange).toHaveBeenCalledWith(expect.stringContaining(link!.outerHTML));
     });
   });
 });

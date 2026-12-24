@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Search,
   UploadCloud,
@@ -14,6 +14,7 @@ import { Input } from '@/admin/components/ui/Input';
 import { Textarea } from '@/admin/components/ui/Textarea';
 import { apiClient, getApiErrorMessage } from '@/admin/lib/api-client';
 import { formatFileSize } from '@/admin/lib/utils';
+import { toMediaSrc } from '@/lib/brand';
 import type { MediaDoc } from '@/admin/types/media';
 import type { PaginatedResponse } from '@/admin/types/api';
 
@@ -23,6 +24,8 @@ export interface MediaPickerModalProps {
   onSelect: (media: MediaDoc) => void;
   title?: string;
   selectedId?: number | null;
+  forEditor?: boolean;
+  initialFile?: File;
 }
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
@@ -34,8 +37,11 @@ export function MediaPickerModal({
   onSelect,
   title = 'Chọn hình ảnh từ thư viện',
   selectedId,
+  forEditor = false,
+  initialFile,
 }: MediaPickerModalProps) {
-  const [activeTab, setActiveTab] = useState<'library' | 'upload'>('library');
+  const [activeTab, setActiveTab] = useState<'library' | 'upload'>(initialFile ? 'upload' : 'library');
+  const pendingUpload = useRef<AbortController | null>(null);
 
   // Library state
   const [mediaList, setMediaList] = useState<MediaDoc[]>([]);
@@ -65,7 +71,7 @@ export function MediaPickerModal({
   }, [uploadPreviewUrl]);
 
   // Tải danh sách media khi mở modal hoặc tìm kiếm
-  const fetchLibrary = useCallback(async () => {
+  const fetchLibrary = useCallback(async (signal: AbortSignal) => {
     if (!isOpen) return;
     try {
       setIsLoadingLibrary(true);
@@ -81,37 +87,39 @@ export function MediaPickerModal({
         params['where[or][1][alt][like]'] = searchQuery.trim();
       }
 
-      const res = await apiClient.get<PaginatedResponse<MediaDoc>>('/media', { params });
+      const res = await apiClient.get<PaginatedResponse<MediaDoc>>('/media', { params, signal });
+      if (signal.aborted) return;
       const docs = res.data?.docs || [];
       setMediaList(docs);
 
       // Nếu có selectedId ban đầu, tìm và set selectedMedia
-      if (selectedId && !selectedMedia) {
+      if (selectedId) {
         const found = docs.find((m) => m.id === selectedId);
-        if (found) setSelectedMedia(found);
+        if (found) setSelectedMedia(current => current ?? found);
       }
     } catch (err) {
-      setLibraryError(getApiErrorMessage(err));
+      if (!signal.aborted) setLibraryError(getApiErrorMessage(err));
     } finally {
-      setIsLoadingLibrary(false);
+      if (!signal.aborted) setIsLoadingLibrary(false);
     }
-  }, [isOpen, searchQuery, selectedId, selectedMedia]);
+  }, [isOpen, searchQuery, selectedId]);
 
   useEffect(() => {
-    if (isOpen) {
-      fetchLibrary();
-    }
-  }, [isOpen, fetchLibrary]);
+    if (!isOpen || activeTab !== 'library') return;
+    const controller = new AbortController();
+    fetchLibrary(controller.signal);
+    return () => controller.abort();
+  }, [isOpen, activeTab, fetchLibrary]);
 
   // Reset state khi đóng modal
   useEffect(() => {
+    if (isOpen) return () => pendingUpload.current?.abort();
     if (!isOpen) {
+      setIsUploading(false);
+      setSelectedMedia(null);
       setActiveTab('library');
       setSearchQuery('');
       setUploadFile(null);
-      if (uploadPreviewUrl) {
-        URL.revokeObjectURL(uploadPreviewUrl);
-      }
       setUploadPreviewUrl(null);
       setUploadAlt('');
       setUploadCaption('');
@@ -133,7 +141,7 @@ export function MediaPickerModal({
   };
 
   // Upload handlers
-  const handleUploadFileChange = (file: File) => {
+  const handleUploadFileChange = useCallback((file: File) => {
     setUploadFileError(null);
     setUploadGeneralError(null);
 
@@ -142,26 +150,25 @@ export function MediaPickerModal({
       return;
     }
 
-    if (uploadPreviewUrl) {
-      URL.revokeObjectURL(uploadPreviewUrl);
-    }
-
     const url = URL.createObjectURL(file);
     setUploadFile(file);
     setUploadPreviewUrl(url);
 
-    if (!uploadAlt.trim()) {
-      const suggested = file.name
-        .replace(/\.[^/.]+$/, '')
-        .replace(/[-_]+/g, ' ')
-        .trim();
-      setUploadAlt(suggested);
-      setUploadAltError(null);
-    }
-  };
+    const suggested = file.name
+      .replace(/\.[^/.]+$/, '')
+      .replace(/[-_]+/g, ' ')
+      .trim();
+    setUploadAlt(suggested);
+    setUploadAltError(null);
+  }, []);
+
+  useEffect(() => {
+    if (initialFile) handleUploadFileChange(initialFile);
+  }, [initialFile, handleUploadFileChange]);
 
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    e.stopPropagation();
     setUploadGeneralError(null);
 
     let hasError = false;
@@ -173,8 +180,10 @@ export function MediaPickerModal({
       setUploadAltError('Alt text không được để trống.');
       hasError = true;
     }
-    if (hasError || !uploadFile) return;
+    if (hasError || !uploadFile || isUploading) return;
 
+    const controller = new AbortController();
+    pendingUpload.current = controller;
     try {
       setIsUploading(true);
       const formData = new FormData();
@@ -192,19 +201,24 @@ export function MediaPickerModal({
       );
 
       const res = await apiClient.post<{ doc: MediaDoc; message?: string }>('/media', formData, {
+        signal: controller.signal,
         headers: { 'Content-Type': 'multipart/form-data' },
       });
-
+      if (controller.signal.aborted) return;
       const newDoc = res.data?.doc || (res.data as unknown as MediaDoc);
+      if (forEditor) {
+        onSelect(newDoc);
+        return;
+      }
 
       // Thêm vào danh sách và tự động chọn
       setMediaList((prev) => [newDoc, ...prev]);
       setSelectedMedia(newDoc);
       setActiveTab('library');
     } catch (err) {
-      setUploadGeneralError(getApiErrorMessage(err));
+      if (!controller.signal.aborted) setUploadGeneralError(getApiErrorMessage(err));
     } finally {
-      setIsUploading(false);
+      if (!controller.signal.aborted) setIsUploading(false);
     }
   };
 
@@ -274,7 +288,7 @@ export function MediaPickerModal({
             )}
 
             {/* Lưới hình ảnh */}
-            <div className="min-h-[280px] max-h-[380px] overflow-y-auto p-1 pr-2 rounded-xl">
+            <div className="max-h-[35vh] overflow-y-auto p-1 pr-2 rounded-xl">
               {isLoadingLibrary ? (
                 <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
                   {Array.from({ length: 10 }).map((_, i) => (
@@ -303,11 +317,12 @@ export function MediaPickerModal({
                 >
                   {mediaList.map((media) => {
                     const isSelected = selectedMedia?.id === media.id;
-                    const thumbUrl = media.thumbnailURL || media.sizes?.card?.url || media.url || '';
+                    const thumbUrl = toMediaSrc(media.thumbnailURL || media.sizes?.card?.url || media.url);
 
                     return (
-                      <div
+                      <button type="button"
                         key={media.id}
+                        aria-pressed={isSelected}
                         onClick={() => handleSelectMedia(media)}
                         className={`group relative aspect-square rounded-xl overflow-hidden cursor-pointer transition border-2 ${
                           isSelected
@@ -340,7 +355,7 @@ export function MediaPickerModal({
                         <div className="absolute inset-x-0 bottom-0 p-1.5 bg-gradient-to-t from-slate-950/90 to-transparent text-[11px] text-white truncate font-medium">
                           {media.filename}
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -348,7 +363,16 @@ export function MediaPickerModal({
             </div>
 
             {/* Thông tin ảnh đang chọn */}
-            {selectedMedia && (
+            {selectedMedia && forEditor && (
+              <div className="space-y-3" data-testid="selected-media-info">
+                <Input label="Mô tả ảnh (alt)" required value={selectedMedia.alt || ''}
+                  onChange={e => setSelectedMedia({ ...selectedMedia, alt: e.target.value })} />
+                <Input label="Chú thích dưới ảnh" value={selectedMedia.caption || ''}
+                  placeholder="Không bắt buộc"
+                  onChange={e => setSelectedMedia({ ...selectedMedia, caption: e.target.value })} />
+              </div>
+            )}
+            {selectedMedia && !forEditor && (
               <div
                 className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs animate-in fade-in"
                 data-testid="selected-media-info"
@@ -514,7 +538,7 @@ export function MediaPickerModal({
                     Đang tải lên...
                   </>
                 ) : (
-                  'Tải lên và Chọn ảnh'
+                  forEditor ? 'Tải lên và chèn ảnh' : 'Tải lên và chọn ảnh'
                 )}
               </Button>
             </div>
@@ -527,15 +551,15 @@ export function MediaPickerModal({
             Hủy bỏ
           </Button>
 
-          <Button
+          {activeTab === 'library' && <Button
             type="button"
             variant="default"
-            disabled={!selectedMedia}
+            disabled={!selectedMedia || (forEditor && !selectedMedia.alt?.trim())}
             onClick={handleConfirmSelect}
             data-testid="picker-confirm-select-btn"
           >
-            Xác nhận chọn {selectedMedia ? `(${selectedMedia.filename})` : ''}
-          </Button>
+            {forEditor ? 'Chèn vào bài' : 'Xác nhận chọn'}
+          </Button>}
         </div>
       </div>
     </Modal>

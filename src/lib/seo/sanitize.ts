@@ -20,6 +20,11 @@ export const ARTICLE_ALLOWED_TAGS = [
   "li",
   "strong",
   "em",
+  "u",
+  "s",
+  "mark",
+  "sub",
+  "sup",
   "a",
   "img",
   "table",
@@ -35,8 +40,11 @@ export const ARTICLE_ALLOWED_TAGS = [
 
 const ALLOWED_ATTRIBUTES: sanitizeHtml.IOptions["allowedAttributes"] = {
   "*": ["style", "class", "title", "aria-*"],
-  a: ["href", "name", "title", "rel"],
-  img: ["src", "alt", "width", "height", "title"],
+  a: ["href", "name", "title", "rel", { name: "target", values: ["_blank"] }],
+  img: ["src", "alt", "width", "height", "title",
+    { name: "loading", values: ["lazy"] },
+    { name: "decoding", values: ["async"] },
+  ],
   h2: ["id"],
   h3: ["id"],
   h4: ["id"],
@@ -119,7 +127,15 @@ export function sanitizeArticleHtml(input: string | null | undefined): string {
     disallowedTagsMode: "discard",
     nonTextTags: [...NON_TEXT_TAGS],
     transformTags: {
+      b: "strong",
+      i: "em",
+      strike: "s",
+      font: (_, attribs) => ({
+        tagName: "span",
+        attribs: /^#[0-9a-f]{6}$/i.test(attribs.color ?? "") ? { style: "color:" + attribs.color } : { style: "" },
+      }),
       a: (tagName, attribs) => {
+        if (!attribs.rel?.split(/\s+/).includes("noopener")) delete attribs.target;
         if (isExternalHref(attribs.href)) {
           return { tagName, attribs: { ...attribs, rel: "noopener nofollow" } };
         }
@@ -475,7 +491,7 @@ export function fillMissingImageDimensions(
 
 /**
  * Validate nội dung trước khi lưu: mỗi `<img>` bắt buộc alt (FR-D02).
- * Width/height được tự động điền bởi fillMissingImageDimensions() nên không cần validate.
+ * Kiểm tra cả kích thước sau khi hook beforeValidate điền các giá trị còn thiếu.
  * Trả `true` nếu hợp lệ, ngược lại trả thông báo lỗi tiếng Việt.
  */
 export function validateArticleHtml(
@@ -489,6 +505,9 @@ export function validateArticleHtml(
     const alt = pickAttribute(image, "alt");
     if (alt === null || alt === "") {
       errors.push("Thẻ <img> thiếu alt bắt buộc (FR-D02).");
+    }
+    if (!pickAttribute(image, "width") || !pickAttribute(image, "height")) {
+      errors.push("Ảnh cần có đủ chiều rộng (width) và chiều cao (height).");
     }
   }
 

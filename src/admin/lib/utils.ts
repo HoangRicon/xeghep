@@ -104,7 +104,8 @@ export function injectTocIds(html: string | null | undefined): {
     }
     used.add(id);
     toc.push({ id, text, level: 2 });
-    return `<h2 id="${id}">${inner}</h2>`;
+    const attrs = (_attrs ?? '').replace(/\s+id\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, '');
+    return `<h2${attrs} id="${id}">${inner}</h2>`;
   });
 
   return { html: output, toc };

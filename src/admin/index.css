@@ -6,6 +6,31 @@
 @tailwind components;
 @tailwind utilities;
 
+.article-editor {
+  overflow-wrap: anywhere;
+  caret-color: #1d4ed8;
+}
+.article-editor:empty::before {
+  content: attr(data-placeholder);
+  color: #64748b;
+  pointer-events: none;
+}
+.article-editor a { color: #1d4ed8; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.article-editor h2, .article-editor h3 { font-weight: 700; line-height: 1.35; margin-top: 1.25em; }
+.article-editor h2 { font-size: 1.375rem; }
+.article-editor h3 { font-size: 1.125rem; }
+.article-editor h4 { font-weight: 700; }
+.article-editor table { width: 100%; border-collapse: collapse; }
+.article-editor th, .article-editor td { border: 1px solid #cbd5e1; padding: .5rem .75rem; min-width: 4rem; }
+.article-editor th { background: #eff6ff; font-weight: 600; text-align: left; }
+.article-editor img { cursor: pointer; }
+.article-editor img:hover { outline: 2px solid #2563eb; }
+.article-editor ul { list-style: disc; padding-left: 1.5em; }
+.article-editor ol { list-style: decimal; padding-left: 1.5em; }
+.article-editor blockquote { padding: .75rem 1rem; background: #f8fafc; font-style: italic; }
+.article-editor img { max-width: 100%; height: auto; margin-inline: auto; }
+.article-editor figcaption { margin-top: .5rem; text-align: center; color: #475569; font-size: .875rem; }
+
 @layer base {
   :root {
     --background: 0 0% 100%;

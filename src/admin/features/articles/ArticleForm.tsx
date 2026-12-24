@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { ArticleBackup } from './ArticleBackup';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -30,7 +31,7 @@ import { slugify } from '@/admin/lib/utils';
 import type { ArticleDoc, ArticleCategory } from '@/admin/types/articles';
 import type { MediaDoc } from '@/admin/types/media';
 
-interface FormState {
+export interface FormState {
   title: string;
   slug: string;
   category: ArticleCategory;
@@ -74,6 +75,7 @@ export function ArticleForm() {
   const isEdit = Boolean(id && id !== 'new');
 
   const [form, setForm] = useState<FormState>(initialFormState);
+  const clearBackup = useRef<() => void>(() => {});
   const [initialArticle, setInitialArticle] = useState<ArticleDoc | null>(null);
   const [isLoadingDoc, setIsLoadingDoc] = useState(isEdit);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -243,6 +245,7 @@ export function ArticleForm() {
         await apiClient.post('/articles', payload);
       }
 
+      clearBackup.current();
       navigate('/articles');
     } catch (err) {
       setApiError(getApiErrorMessage(err));
@@ -324,6 +327,14 @@ export function ArticleForm() {
         </div>
       </div>
 
+      {(!isEdit || String(initialArticle?.id) === id) && (
+        <ArticleBackup id={id || 'new'} form={form} clearRef={clearBackup} restore={copy => {
+          setForm(copy);
+          setIsSlugManuallyEdited(true);
+          setFormErrors({});
+          setActiveTab('content');
+        }} />
+      )}
       {/* Thông báo lỗi nếu có */}
       {apiError && (
         <div
@@ -614,10 +625,10 @@ export function ArticleForm() {
       <Card className="p-6 border-slate-200 bg-white shadow-sm space-y-4">
         <div className="border-b border-slate-100 pb-3">
           <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            Nội dung bài viết (HTML) <span className="text-red-500 ml-0.5">*</span>
+            Nội dung bài viết <span className="text-red-500 ml-0.5">*</span>
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Soạn thảo bằng chế độ trực quan hoặc mã nguồn HTML. Các thẻ H2 sẽ tự động được gán ID để tạo Mục lục (TOC).
+            Bôi đen chữ rồi nhấp chuột phải hoặc nhấn Ctrl+K để gắn link. Kéo ảnh vào bài, bấm vào ảnh để sửa. Đặt con trỏ trong bảng rồi bấm “Chèn bảng” để đổi số hàng, cột.
           </p>
         </div>
 
