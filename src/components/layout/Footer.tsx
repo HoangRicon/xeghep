@@ -56,6 +56,13 @@ export function Footer({
               </div>
             </div>
 
+            <p className="text-sm text-slate-300">
+              Người điều hành:{" "}
+              <strong className="inline-block font-semibold text-white">
+                NGUYỄN THỊ GIÁP
+              </strong>
+            </p>
+
             <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
               {info.summary}
             </p>
