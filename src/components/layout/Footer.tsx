@@ -28,7 +28,7 @@ export function Footer({
     <footer className="bg-slate-950 text-slate-300 pt-14 pb-28 sm:pb-20 border-t border-slate-800">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* 4 Cột per spec_v2.md 2.4 */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 lg:gap-8 mb-12">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 lg:gap-8">
           {/* Cột 1: XE GHÉP LIÊN TỈNH */}
           <div className="space-y-4">
             <div className="flex items-center gap-2.5">
@@ -190,21 +190,6 @@ export function Footer({
               </li>
             </ul>
           </div>
-        </div>
-
-        {/* Dòng cuối: Bản quyền per spec_v2.md 2.4 */}
-        <div className="pt-6 border-t border-slate-900 text-center text-xs text-slate-400">
-          <p>
-            © {new Date().getFullYear()} Bản quyền thuộc về{" "}
-            <a
-              href="https://hoanghadigital.vn"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Hoàng Hà Digital
-            </a>
-            .
-          </p>
         </div>
       </div>
     </footer>
